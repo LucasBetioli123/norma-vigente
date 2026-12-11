@@ -1,0 +1,28 @@
+[project]
+name = "rag-azure-normas"
+version = "0.1.0"
+description = "RAG sobre normas ambientais no Azure (Azure AI Search + Azure OpenAI, orquestrado em LangChain), comparado com a versão local do AirIQ-SP"
+requires-python = ">=3.11"
+dependencies = [
+    "langchain-core>=1.0",
+    "langchain-openai>=1.0",
+    "azure-search-documents>=11.6",
+    "azure-identity>=1.17",
+    "rank-bm25>=0.2",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]
+testpaths = ["tests"]
