@@ -1,0 +1,19 @@
+name: demo
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test demo/demo.test.js
+      - run: |
+          mkdir _site
+          sed 's|<script>|<script src="demo.js"></script>\n<script>|' src/rag_azure/index.html > _site/index.html
+          cp demo/demo.js demo/respostas.json data/rag_chunks.jsonl _site/
+      - uses: actions/upload-pages-artifact@v5
+      - id: pages
+        uses: actions/deploy-pages@v5

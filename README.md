@@ -6,9 +6,12 @@
 24 horas) era 25 µg/m³ em 2020 e hoje é 15. Este RAG só responde com as normas que valiam no dia escolhido, cita o
 artigo de cada afirmação e recusa quando não acha.
 
+**[Abrir a demonstração](https://lucasbetioli123.github.io/norma-vigente/)** e mudar a data, sem instalar nada. A busca BM25 roda no próprio navegador; as respostas
+foram gravadas do modelo local e conferidas.
+
 | Hoje: **15 µg/m³** | Em 15/06/2020: **25 µg/m³** |
 |---|---|
-| ![A pergunta feita para 30/12/2026: responde 15 µg/m³ e cita a Resolução CONAMA 506/2024](docs/tela.png) | ![A mesma pergunta para 15/06/2020: responde 25 µg/m³ e cita a Resolução CONAMA 491/2018](docs/tela-2020.png) |
+| [![A pergunta feita para 30/12/2026: responde 15 µg/m³ e cita a Resolução CONAMA 506/2024](docs/tela.png)](https://lucasbetioli123.github.io/norma-vigente/) | [![A mesma pergunta para 15/06/2020: responde 25 µg/m³ e cita a Resolução CONAMA 491/2018](docs/tela-2020.png)](https://lucasbetioli123.github.io/norma-vigente/) |
 
 As telas são do programa rodando com um modelo de 4 bilhões de parâmetros na própria máquina.
 
@@ -82,6 +85,9 @@ aceitou uma errada (q24) e reprovou uma certa por causa da redação (q10). Toda
 
 - **O que ainda erra:** perguntado qual padrão está *em vigor hoje*, o modelo responde a meta final (15) em vez da etapa
   atual (50, desde 2025). Perguntas que juntam vários artigos também falham mais.
+- **A data vale para a norma inteira, não para cada artigo.** Lei alterada entra com o texto compilado de hoje: em 1985 a
+  busca traz o art. 15 da Lei 6.938/1981 já com a redação de 1989. Para corrigir, cada trecho precisa da vigência da
+  própria redação.
 - **O que a avaliação ensinou:** as seis perguntas de tabela entraram depois que o modelo respondeu 60, um padrão
   intermediário, no lugar do final. Explicar no prompt o que são as colunas PI e PF levou de 1 para 6 acertos. Como elas
   serviram para esse ajuste, sem elas a conta é 26 de 34.
