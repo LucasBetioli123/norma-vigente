@@ -31,7 +31,7 @@ def tokenize(text: str) -> list[str]:
 
 def to_document(chunk: Chunk, score: float) -> Document:
     return Document(page_content=chunk.text,
-                    metadata={"id": chunk.id, "title": chunk.title, "url": chunk.url, "score": score})
+                    metadata={"id": chunk.id, "title": chunk.title, "vigencia": chunk.vigencia, "url": chunk.url, "score": score})
 
 
 class SearchMixin(BaseRetriever):
@@ -83,7 +83,8 @@ class AzureAISearchRetriever(SearchMixin):
         if self.mode not in MODES:
             raise ValueError(f"modo inválido: {self.mode}")
         kwargs: dict[str, Any] = {"top": k, "filter": date_filter(date),
-                                  "select": ["chunk_id", "doc_id", "sigla", "label", "text", "url"]}
+                                  "select": ["chunk_id", "doc_id", "sigla", "label", "text", "url",
+                                             "vigencia_inicio", "vigencia_fim"]}
         if self.mode != "vector":
             kwargs["search_text"] = query
         if self.mode != "text":
@@ -97,7 +98,9 @@ class AzureAISearchRetriever(SearchMixin):
         for doc in self.client.search(**kwargs):
             score = doc.get("@search.reranker_score") or doc.get("@search.score") or 0.0
             out.append((Chunk(id=doc["chunk_id"], doc_id=doc["doc_id"], sigla=doc["sigla"], label=doc["label"],
-                              text=doc["text"], url=doc.get("url")), float(score)))
+                              text=doc["text"], url=doc.get("url"),
+                              vigencia_inicio=(doc.get("vigencia_inicio") or "")[:10] or None,
+                              vigencia_fim=(doc.get("vigencia_fim") or "")[:10] or None), float(score)))
         return out
 
 

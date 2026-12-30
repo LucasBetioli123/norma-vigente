@@ -264,3 +264,40 @@ perguntas:
     tipo: sem_resposta
     pergunta: "O que a Resolução CONAMA 513/2026 estabelece sobre inventários de emissões atmosféricas?"
     deve_recusar: true
+
+  # ---------------- tabela: a coluna certa (PF), na data certa. Sem gold: não entram na medida da busca ----------------
+  - id: q38
+    tipo: tabela
+    pergunta: "Qual é o padrão final para MP2,5 na média de 24 horas?"
+    fatos_chave: ["15 µg/m³"]
+    data: "2026-12-30"
+
+  - id: q39
+    tipo: tabela
+    pergunta: "Qual é o padrão final para MP2,5 na média de 24 horas?"
+    fatos_chave: ["25 µg/m³"]
+    data: "2020-06-15"
+
+  - id: q40
+    tipo: tabela
+    pergunta: "Qual o limite final de MP2,5 em 24 horas?"
+    fatos_chave: ["15 µg/m³"]
+    data: "2026-12-30"
+
+  - id: q41
+    tipo: tabela
+    pergunta: "Qual o limite final de MP2,5 em 24 horas?"
+    fatos_chave: ["25 µg/m³"]
+    data: "2020-06-15"
+
+  - id: q42
+    tipo: tabela
+    pergunta: "Qual é o padrão final para MP2,5 na média anual?"
+    fatos_chave: ["5 µg/m³"]
+    data: "2026-12-30"
+
+  - id: q43
+    tipo: tabela
+    pergunta: "Qual é o padrão final para MP2,5 na média anual?"
+    fatos_chave: ["10 µg/m³"]
+    data: "2020-06-15"

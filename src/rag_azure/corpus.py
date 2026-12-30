@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -28,6 +30,17 @@ class Chunk:
         if self.vigencia_inicio and date < self.vigencia_inicio:
             return False
         return not (self.vigencia_fim and date > self.vigencia_fim)
+
+    @property
+    def vigencia(self) -> str:
+        def br(d: str) -> str:
+            return "/".join(reversed(d.split("-")))
+
+        if not self.vigencia_inicio:
+            return ""
+        if self.vigencia_fim:
+            return f"em vigor de {br(self.vigencia_inicio)} a {br(self.vigencia_fim)}"
+        return f"em vigor desde {br(self.vigencia_inicio)}"
 
     @property
     def title(self) -> str:
@@ -87,6 +100,12 @@ def retrieval_metrics(results: dict[str, list[str]], questions: list[Question], 
 
 def has_key_facts(answer: str, fatos: list) -> bool:
     """Cada item de fatos_chave é um texto ou uma lista de alternativas; todos precisam aparecer."""
-    text = answer.lower()
+    def plain(s) -> str:  # sem maiúsculas nem acentos: o gabarito traz "existencia"
+        return unicodedata.normalize("NFKD", str(s).lower()).encode("ascii", "ignore").decode()
+
+    def found(alt) -> bool:  # número inteiro: o 50 de "506/2024" não conta
+        return re.search(rf"(?<!\d)(?<!\d[.,]){re.escape(plain(alt))}(?!\d)(?![.,]\d)", text) is not None
+
+    text = plain(answer)
     groups = [f if isinstance(f, list) else [f] for f in fatos]
-    return all(any(str(alt).lower() in text for alt in g) for g in groups)
+    return all(any(found(alt) for alt in g) for g in groups)

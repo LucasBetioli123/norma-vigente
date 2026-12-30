@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<title>Norma Vigente</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light;--ceu:#cfe9f7;--tinta:#0b2a3a;--apagado:#4b6472;--linha:#d3e0e7;--forte:#00769b;--fora:#9fb8c4;--dia:#d6336c;--rot:232px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--tinta);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif}
+.wrap{max-width:1140px;margin:auto;padding:0 max(3vw,16px)}
+header{background:var(--ceu);padding:28px 0 22px}
+h1{font-size:44px;line-height:1;margin:0 0 8px;font-weight:800;letter-spacing:-.03em}
+h2{font-size:19px;margin:0 0 12px}
+p{margin:0}
+.linhas{position:relative;margin:22px 0 0}
+.norma{display:grid;grid-template-columns:var(--rot) minmax(0,1fr);align-items:center;height:32px;font-size:15px;font-weight:600;white-space:nowrap}
+.anos{position:relative;height:22px;margin-left:var(--rot);font-size:13px;color:var(--apagado)}
+.anos span{position:absolute;transform:translateX(-50%)}
+.norma.fora{color:var(--apagado);font-weight:400}
+.trilho{position:relative;height:14px}
+.trilho i{position:absolute;top:0;bottom:0;background:var(--forte);border-radius:3px}
+.trilho i.parte,.fora .trilho i{background:var(--fora)}
+.trilho i.segue{border-radius:3px 0 0 3px}
+.dia{position:absolute;top:0;bottom:0;left:var(--rot);right:0;pointer-events:none}
+.dia i{position:absolute;top:20px;bottom:-2px;width:3px;margin-left:-1px;background:var(--dia);border-radius:2px}
+.regua{display:grid;grid-template-columns:var(--rot) minmax(0,1fr);align-items:center;margin-top:4px}
+input[type=range]{width:calc(100% + 16px);margin:0 -8px;height:40px;accent-color:var(--dia);cursor:pointer}
+input,button{font:inherit;color:inherit}
+.data{display:flex;gap:10px;align-items:center;font-weight:600}
+input[type=date]{min-height:40px;border:1px solid #86a9b9;border-radius:6px;padding:0 8px;background:#fff;width:160px;font-variant-numeric:tabular-nums}
+main.wrap{padding-top:28px;padding-bottom:60px}
+form{display:flex;gap:10px;margin-bottom:26px}
+form input{flex:1;min-height:54px;border:2px solid var(--tinta);border-radius:8px;padding:0 16px;font-size:18px}
+form button{min-height:54px;border:0;border-radius:8px;background:var(--tinta);color:#fff;font-weight:700;padding:0 24px;cursor:pointer}
+form button:hover{background:#1b4a61}button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #45b3da;outline-offset:2px}
+.saida{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px}
+.resposta{font-size:21px;line-height:1.5;white-space:pre-wrap}
+.resposta a{color:#fff;background:var(--forte);text-decoration:none;font-weight:700;font-size:15px;border-radius:4px;padding:1px 6px}
+details{border-top:1px solid var(--linha);padding:12px 0}
+details:first-of-type{border-top:0;padding-top:0}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+summary small{font-size:14px;font-weight:400;color:var(--apagado)}
+details p{color:var(--apagado);font-size:15px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.vazio{color:var(--apagado);max-width:50ch}
+@media(max-width:760px){:root{--rot:0px}.saida{grid-template-columns:1fr;gap:28px}.norma{grid-template-columns:1fr;height:auto;margin-bottom:8px}.regua{grid-template-columns:1fr}form{flex-direction:column}form input{flex:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Norma Vigente</h1>
+  <p>Pergunte sobre qualidade do ar e escolha o dia. Só entra na resposta a norma que valia naquela data.</p>
+  <div class="linhas" id="linhas"></div>
+  <div class="regua"><label class="data"><input type="date" id="data" aria-label="Data"></label><input type="range" id="regua" aria-label="Arraste para mudar a data"></div>
+</div></header>
+<main class="wrap">
+  <form id="pergunta"><input name="p" aria-label="Pergunta" required value="Qual é o padrão final para MP2,5 na média de 24 horas?" autocomplete="off"><button>Perguntar</button></form>
+  <div class="saida" aria-live="polite">
+    <section id="resposta"><p class="vazio">A resposta aparece aqui, com o número da fonte em cada afirmação.</p></section>
+    <section id="fontes"></section>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, texto, cls) => { const e = document.createElement(tag); if (texto != null) e.textContent = texto; if (cls) e.className = cls; return e; };
+const DIA = 864e5, ini = Date.parse("1980-01-01"), fim = Math.ceil(Date.now() / DIA) * DIA;
+const pos = t => Math.max(0, Math.min(100, (t - ini) / (fim - ini) * 100));
+const br = d => d.split("-").reverse().join("/");
+const iso = t => new Date(t).toISOString().slice(0, 10);
+const data = $("#data"), regua = $("#regua");
+let normas = [];
+regua.min = ini / DIA; regua.max = Math.floor(Date.now() / DIA); regua.value = regua.max;
+data.min = iso(ini); data.max = data.value = iso(Date.now());
+
+function desenhar() {
+  const d = data.value, dia = el("div", null, "dia"), risco = el("i");
+  risco.style.left = pos(Date.parse(d)) + "%"; dia.append(risco);
+  const anos = el("div", null, "anos");
+  for (let a = 1985; a <= 2025; a += 10) { const s = el("span", a); s.style.left = pos(Date.parse(`${a}-01-01`)) + "%"; anos.append(s); }
+  $("#linhas").replaceChildren(anos, ...normas.map(n => {
+    const vale = n.inicio <= d && (!n.fim || d <= n.fim);
+    const linha = el("div", null, vale ? "norma" : "norma fora"), trilho = el("div", null, "trilho"), barra = el("i", null, n.fim ? "" : "segue");
+    const parte = n.parcial && d > n.parcial;
+    const a = pos(Date.parse(n.inicio)), b = n.fim ? pos(Date.parse(n.fim)) : 100;
+    barra.style.cssText = `left:${a}%;width:${b - a}%`;
+    trilho.title = `${br(n.inicio)} a ${n.fim ? br(n.fim) : "hoje"}` + (n.parcial ? `, só em parte depois de ${br(n.parcial)}` : "");
+    trilho.append(barra);
+    if (n.parcial) { const resto = el("i", null, "parte"), c = pos(Date.parse(n.parcial)); resto.style.cssText = `left:${c}%;width:${b - c}%`; trilho.append(resto); }
+    linha.append(el("span", n.sigla + (vale && parte ? " (parte)" : "")), trilho);
+    return linha;
+  }), dia);
+}
+regua.oninput = () => { data.value = iso(regua.value * DIA); desenhar(); };
+data.onchange = () => { if (data.value) { regua.value = Date.parse(data.value) / DIA; desenhar(); } };
+
+function resposta(texto) {
+  const p = el("p", null, "resposta");
+  for (const parte of texto.split(/(\[\d+\])/)) {
+    const n = parte.match(/^\[(\d+)\]$/)?.[1];
+    if (n) { const a = el("a", n); a.href = `#f${n}`; a.onclick = () => { $(`#f${n}`)?.setAttribute("open", ""); }; p.append(a); } else p.append(parte);
+  }
+  return p;
+}
+
+$("#pergunta").onsubmit = async e => {
+  e.preventDefault();
+  const botao = $("#pergunta button");
+  botao.disabled = true; botao.textContent = "Lendo as normas…";
+  try {
+    const r = await fetch("/perguntar", { method: "POST", body: JSON.stringify({ pergunta: e.target.p.value, data: data.value }) }), out = await r.json();
+    if (!r.ok) throw new Error(out.erro);
+    const dia = new Date(data.value + "T12:00").toLocaleDateString("pt-BR");
+    const citadas = new Set([...out.answer.matchAll(/\[(\d+)\]/g)].map(m => Number(m[1])));
+    $("#resposta").replaceChildren(el("h2", `Em ${dia}`), resposta(out.answer));
+    $("#fontes").replaceChildren(el("h2", out.sources.length ? "Trechos consultados" : ""), ...out.sources.map((s, i) => {
+      const d = el("details"), t = el("summary", `${i + 1}. ${s.title} `), v = el("small", s.vigencia);
+      d.id = `f${i + 1}`; d.open = citadas.has(i + 1);
+      if (d.open) v.textContent = "citado, " + v.textContent;
+      t.append(v);
+      d.append(t, el("p", s.text));
+      return d;
+    }));
+  } catch (err) { $("#resposta").replaceChildren(el("p", `${err.message}`, "vazio")); $("#fontes").replaceChildren(); }
+  botao.disabled = false; botao.textContent = "Perguntar";
+};
+fetch("/normas").then(r => r.json()).then(n => { normas = n.sort((a, b) => a.inicio < b.inicio ? -1 : 1); desenhar(); });
+</script>
+</body>
+</html>

@@ -1,13 +1,19 @@
 import base64
+import json
+import threading
+import urllib.error
+import urllib.request
+from datetime import date
 
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
-from rag_azure.chain import NOT_FOUND, build_chain
-from rag_azure.compare import run_retrieval
-from rag_azure.corpus import Chunk, gold_match, has_key_facts, load_chunks, load_questions, retrieval_metrics
+from rag_azure.chain import NOT_FOUND, ask, build_chain
+from rag_azure.compare import run_answers, run_retrieval
+from rag_azure.corpus import Chunk, Question, gold_match, has_key_facts, load_chunks, load_questions, retrieval_metrics
 from rag_azure.index_azure import build_index, to_search_doc
-from rag_azure.retrievers import AzureAISearchRetriever, LocalBM25Retriever, date_filter, encode_key
+from rag_azure.retrievers import AzureAISearchRetriever, LocalBM25Retriever, date_filter, encode_key, to_document
+from rag_azure.web import make_server, timeline
 
 
 @pytest.fixture(scope="module")
@@ -55,6 +61,32 @@ def test_key_facts():
     assert has_key_facts("O padrão final é 25 µg/m³.", ["25"])
     assert has_key_facts("Prazo de três anos.", [["3 anos", "três anos"]])
     assert not has_key_facts("Prazo de dois anos.", [["3 anos", "três anos"]])
+    assert has_key_facts("Independentemente da existência de culpa.", ["existencia de culpa"])
+    assert not has_key_facts("A Resolução 506/2024 define 25 µg/m³.", ["50"])  # o 50 de 506
+    assert not has_key_facts("São 2,50 unidades.", ["50"])
+
+
+def test_prompt_tells_the_model_what_is_in_force(chunks):
+    """Sem a vigência na fonte, o modelo dizia que a CONAMA 03/1990, revogada em 2018, ainda valia."""
+    prompts = []
+
+    class Spy(FakeListChatModel):
+        def _call(self, messages, *args, **kwargs):
+            prompts.append(messages[-1].content)
+            return super()._call(messages, *args, **kwargs)
+
+    ask(LocalBM25Retriever(chunks=chunks), Spy(responses=["Não [1]."]), "A Resolução CONAMA 03/1990 ainda está em vigor?", None)
+    assert "(em vigor de 22/08/1990 a 20/11/2018)" in prompts[0]
+    assert f"Data de referência: {date.today():%d/%m/%Y}" in prompts[0]
+    ask(LocalBM25Retriever(chunks=chunks), Spy(responses=["Sim [1]."]), "padrão de qualidade do ar", "2015-07-01")
+    assert "Data de referência: 01/07/2015" in prompts[1]
+
+
+def test_partly_revoked_norm_on_the_timeline(chunks):
+    norms = {n["sigla"]: n for n in timeline(chunks)}
+    assert norms["Resolução CONAMA 491/2018"] == {
+        "sigla": "Resolução CONAMA 491/2018", "inicio": "2018-11-21", "parcial": "2024-07-08", "fim": None}
+    assert norms["Resolução CONAMA 03/1990"]["parcial"] is None and norms["Resolução CONAMA 03/1990"]["fim"] == "2018-11-20"
 
 
 class FakeSearchClient:
@@ -67,7 +99,7 @@ class FakeSearchClient:
 
 
 DOC = {"chunk_id": "conama_491_2018:art2", "doc_id": "conama_491_2018", "sigla": "CONAMA 491/2018",
-       "label": "art. 2º", "text": "padrões intermediários...", "url": None, "@search.score": 3.2}
+       "label": "art. 2º", "text": "padrões intermediários...", "url": None, "vigencia_inicio": "2018-11-21T00:00:00Z", "@search.score": 3.2}
 
 
 @pytest.mark.parametrize("mode,has_text,has_vector,semantic", [
@@ -86,6 +118,7 @@ def test_azure_query_per_mode(mode, has_text, has_vector, semantic):
     assert (call.get("query_type") == "semantic") == semantic
     assert call["filter"] == date_filter("2020-07-01")
     assert hits[0][0].id == "conama_491_2018:art2" and hits[0][1] == 3.2
+    assert to_document(*hits[0]).metadata["vigencia"] == "em vigor desde 21/11/2018"
 
 
 def test_index_schema_and_docs(chunks):
@@ -106,3 +139,50 @@ def test_chain_answers_and_refuses(chunks):
 
     empty = LocalBM25Retriever(chunks=[Chunk(id="x", doc_id="x", sigla="x", label="x", text="nada relacionado")], k=3)
     assert build_chain(empty, llm).invoke("padrão de MP2,5")["answer"] == NOT_FOUND
+
+
+def test_web_only_uses_norms_in_force(chunks):
+    llm = FakeListChatModel(responses=["Resposta [1]."])
+    server = make_server(chunks, LocalBM25Retriever(chunks=chunks), llm, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+
+    def post(body):
+        return json.load(urllib.request.urlopen(urllib.request.Request(f"{url}/perguntar", data=json.dumps(body).encode())))
+
+    try:
+        assert "Norma Vigente" in urllib.request.urlopen(url).read().decode()
+        assert len(json.load(urllib.request.urlopen(f"{url}/normas"))) == len({c.doc_id for c in chunks})
+        by_id = {c.id: c for c in chunks}
+        for day in ("2015-01-01", "2020-07-01"):
+            out = post({"pergunta": "padrão de qualidade do ar", "data": day})
+            assert out["answer"] == "Resposta [1]." and out["sources"]
+            assert all(by_id[s["id"]].valid_on(day) for s in out["sources"])
+        for bad in ({}, {"pergunta": " "}, {"pergunta": "x", "data": "ontem"}, []):
+            with pytest.raises(urllib.error.HTTPError, match="400"):
+                post(bad)
+    finally:
+        server.shutdown()
+
+
+def test_answer_eval_uses_the_question_date(chunks):
+    """Uma pergunta de 2015 não pode ser corrigida com a resposta de uma norma de 2018."""
+    by_text = {c.text: c for c in chunks}
+    seen = []
+
+    class Spy(LocalBM25Retriever):
+        def search(self, query, k, date=None):
+            hits = super().search(query, k, date)
+            seen.append(all(by_text[c.text].valid_on("2015-07-01") for c, _ in hits))
+            return hits
+
+    question = Question(id="q", tipo="direta", pergunta="padrão de qualidade do ar", fatos_chave=["sim"], data="2015-07-01")
+    rows = run_answers("teste", Spy(chunks=chunks), FakeListChatModel(responses=["Sim [1]."]), [question])
+    assert seen == [True] and [r["acertou"] for r in rows] == [1]
+
+
+def test_answer_that_also_refuses_is_wrong(chunks):
+    """O qwen3:4b dava o valor certo e fechava com a frase de recusa: quem lê não sabe em que acreditar."""
+    question = Question(id="q", tipo="fato", pergunta="padrão final de MP2,5", fatos_chave=["25"])
+    llm = FakeListChatModel(responses=[f"São 25 µg/m³ [1]. {NOT_FOUND}"])
+    assert run_answers("teste", LocalBM25Retriever(chunks=chunks), llm, [question])[0]["acertou"] == 0

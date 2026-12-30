@@ -26,16 +26,17 @@ def run_retrieval(name: str, retriever, questions, k: int = 10) -> dict:
     return {"config": name, **retrieval_metrics(results, questions), "latencia_ms": round(latency, 1)}
 
 
-def run_answers(name: str, chain, questions) -> dict:
+def run_answers(name: str, retriever, llm, questions) -> list[dict]:
+    from .chain import ask
+
     questions = [q for q in questions if q.tipo != "ferramenta"]  # essas dependem do modelo de PM2.5 do AirIQ
-    ok = 0
+    rows = []
     for q in questions:
-        out = chain.invoke(q.pergunta)
-        if q.tipo == "sem_resposta":
-            ok += "não encontrei" in out["answer"].lower()
-        else:
-            ok += has_key_facts(out["answer"], q.fatos_chave)
-    return {"config": name, "acerto_fatos_chave": round(ok / len(questions), 3), "n": len(questions)}
+        answer = ask(retriever, llm, q.pergunta, q.data)["answer"]
+        refused = "não encontrei" in answer.lower()
+        ok = refused if q.tipo == "sem_resposta" else has_key_facts(answer, q.fatos_chave) and not refused
+        rows.append({"config": name, "id": q.id, "tipo": q.tipo, "acertou": int(ok), "resposta": answer})
+    return rows
 
 
 def save(rows: list[dict], path: Path) -> None:
@@ -68,15 +69,15 @@ def main() -> None:
     print(f"\nreferência do pipeline local do AirIQ-SP: {DATA / 'airiq_baseline_retrieval.csv'}")
 
     if args.answers:
-        from .chain import azure_llm, build_chain, local_llm
-        answer_rows = [run_answers("LLM local + BM25", build_chain(configs["BM25 local"], local_llm()), questions)]
+        from .chain import azure_llm, local_llm
+        answer_rows = run_answers("LLM local + BM25", configs["BM25 local"], local_llm(), questions)
         if args.azure:
-            best = configs["Azure AI Search (hybrid_semantic)"]
-            answer_rows.append(run_answers("Azure OpenAI + AI Search híbrido",
-                                           build_chain(best, azure_llm()), questions))
+            answer_rows += run_answers("Azure OpenAI + AI Search híbrido",
+                                       configs["Azure AI Search (hybrid_semantic)"], azure_llm(), questions)
         save(answer_rows, REPORTS / "answers_comparison.csv")
-        for r in answer_rows:
-            print(r)
+        for name in dict.fromkeys(r["config"] for r in answer_rows):
+            oks = [r["acertou"] for r in answer_rows if r["config"] == name]
+            print(f"{name}: {sum(oks)} de {len(oks)} respostas certas")
 
 
 if __name__ == "__main__":
